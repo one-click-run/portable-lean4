@@ -1,10 +1,27 @@
 name: Publish Core
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - Enter-PortableLean4.ps1
+      - Initialize-PortableLean4.ps1
+      - Open-PortableLean4-VSCode.ps1
+      - LICENSE
+      - OFFLINE-GUARANTEE.md
+      - THIRD_PARTY_NOTICES.md
+      - examples/**
+      - scripts/**
+      - vscode-extensions/**
+      - .github/workflows/publish-core.yml
   workflow_dispatch:
 
 permissions:
   contents: write
+
+concurrency:
+  group: publish-core
+  cancel-in-progress: true
 
 jobs:
   build:
