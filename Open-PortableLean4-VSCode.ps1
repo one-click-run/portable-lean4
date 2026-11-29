@@ -86,6 +86,13 @@ $extensionsDirectory = Join-Path $root "data\vscode-extensions"
 $userSettingsDirectory = Join-Path $userData "User"
 New-Item -ItemType Directory -Path $userSettingsDirectory -Force | Out-Null
 $settingsPath = Join-Path $userSettingsDirectory "settings.json"
+$terminalEnv = [ordered]@{
+    ELAN_HOME = $portable.ElanHome
+    ELAN_TOOLCHAIN = $portable.Toolchain
+    HOME = $portable.PortableHome
+    USERPROFILE = $portable.PortableHome
+    PATH = $env:PATH
+}
 if (-not (Test-Path -LiteralPath $settingsPath -PathType Leaf)) {
     $settings = [ordered]@{
         "extensions.autoCheckUpdates" = $false
@@ -97,9 +104,23 @@ if (-not (Test-Path -LiteralPath $settingsPath -PathType Leaf)) {
         "security.workspace.trust.enabled" = $false
         "window.restoreWindows" = "none"
         "workbench.startupEditor" = "none"
-        "git.enabled" = $false
+        "terminal.integrated.env.windows" = $terminalEnv
     }
-    [IO.File]::WriteAllText($settingsPath, (($settings | ConvertTo-Json) + [Environment]::NewLine), [Text.UTF8Encoding]::new($false))
+    [IO.File]::WriteAllText($settingsPath, (($settings | ConvertTo-Json -Depth 8) + [Environment]::NewLine), [Text.UTF8Encoding]::new($false))
+} else {
+    $existingSettings = Get-Content -LiteralPath $settingsPath -Raw | ConvertFrom-Json
+    $existingTerminalEnv = $existingSettings.PSObject.Properties["terminal.integrated.env.windows"]
+    $needsUpdate = ($null -eq $existingTerminalEnv) -or
+        ($null -eq $existingTerminalEnv.Value) -or
+        ($existingTerminalEnv.Value.ELAN_HOME -ne $portable.ElanHome) -or
+        ($existingTerminalEnv.Value.ELAN_TOOLCHAIN -ne $portable.Toolchain) -or
+        ($existingTerminalEnv.Value.HOME -ne $portable.PortableHome) -or
+        ($existingTerminalEnv.Value.USERPROFILE -ne $portable.PortableHome) -or
+        ($existingTerminalEnv.Value.PATH -ne $env:PATH)
+    if ($needsUpdate) {
+        $existingSettings | Add-Member -NotePropertyName "terminal.integrated.env.windows" -NotePropertyValue $terminalEnv -Force
+        [IO.File]::WriteAllText($settingsPath, (($existingSettings | ConvertTo-Json -Depth 8) + [Environment]::NewLine), [Text.UTF8Encoding]::new($false))
+    }
 }
 
 $mathlibExample = Join-Path $root "examples\mathlib"
@@ -108,24 +129,10 @@ $workspaceFolder = if (Test-Path -LiteralPath (Join-Path $mathlibExample ".lake\
 } else {
     Join-Path $root "examples\hello"
 }
-$workspace = Join-Path $root "Portable-Lean4.code-workspace"
-$workspaceDefinition = [ordered]@{
-    folders = @([ordered]@{ path = $workspaceFolder })
-    settings = [ordered]@{
-        "terminal.integrated.env.windows" = [ordered]@{
-            ELAN_HOME = $portable.ElanHome
-            ELAN_TOOLCHAIN = $portable.Toolchain
-            HOME = $portable.PortableHome
-            USERPROFILE = $portable.PortableHome
-            PATH = $env:PATH
-        }
-    }
-}
-[IO.File]::WriteAllText($workspace, (($workspaceDefinition | ConvertTo-Json -Depth 8) + [Environment]::NewLine), [Text.UTF8Encoding]::new($false))
 
 $manifest = Read-BundledExtensionManifest
 if ($Check) {
-    Write-Host "VS Code workspace configuration OK: $workspace" -ForegroundColor Green
+    Write-Host "VS Code configuration OK: $settingsPath" -ForegroundColor Green
     Write-Host "Bundled VSIX checksums OK." -ForegroundColor Green
     Write-Host "VS Code will use isolated USERPROFILE: $($portable.PortableHome)" -ForegroundColor Green
     exit 0
@@ -137,6 +144,6 @@ if ($CheckExtensions) {
     exit 0
 }
 
-& $resolvedCode --user-data-dir $userData --extensions-dir $extensionsDirectory --new-window $workspace
+& $resolvedCode --user-data-dir $userData --extensions-dir $extensionsDirectory --new-window $workspaceFolder
 if ($LASTEXITCODE -ne 0) { throw "VS Code failed to start (exit code $LASTEXITCODE)." }
 

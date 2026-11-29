@@ -237,6 +237,27 @@ try {
 
     Move-Item -LiteralPath $staging -Destination $destination
 
+    $exampleHello = Join-Path $destination "examples\hello"
+    $exampleGit = Join-Path $exampleHello ".git"
+    if ((Test-Path -LiteralPath $exampleHello -PathType Container) -and -not (Test-Path -LiteralPath $exampleGit)) {
+        $gitCmd = Get-Command "git" -ErrorAction SilentlyContinue
+        $gitExe = if ($gitCmd) {
+            $(if ($gitCmd.Source) { $gitCmd.Source } else { $gitCmd.Path })
+        } else {
+            @(
+                (Join-Path $env:ProgramFiles "Git\cmd\git.exe"),
+                (Join-Path $env:LOCALAPPDATA "Programs\Git\cmd\git.exe")
+            ) | Where-Object { $_ -and (Test-Path -LiteralPath $_ -PathType Leaf) } | Select-Object -First 1
+        }
+        if ($gitExe) {
+            & $gitExe -c init.defaultBranch=main -C $exampleHello init | Out-Null
+            if ($LASTEXITCODE -eq 0) {
+                & $gitExe -C $exampleHello add -A | Out-Null
+                & $gitExe -C $exampleHello -c user.name="Portable Lean 4" -c user.email="portable-lean4@localhost" commit -m "Initial hello example" | Out-Null
+            }
+        }
+    }
+
     $launcherContent = @"
 @echo off
 cd /d "%~dp0"

@@ -305,6 +305,29 @@ try {
     if ($LASTEXITCODE -ne 0) { throw "The VS Code integration failed its self-check." }
 
     Move-Item -LiteralPath $staging -Destination $destination
+
+    $gitCmd = Get-Command "git" -ErrorAction SilentlyContinue
+    $gitExe = if ($gitCmd) {
+        $(if ($gitCmd.Source) { $gitCmd.Source } else { $gitCmd.Path })
+    } else {
+        @(
+            (Join-Path $env:ProgramFiles "Git\cmd\git.exe"),
+            (Join-Path $env:LOCALAPPDATA "Programs\Git\cmd\git.exe")
+        ) | Where-Object { $_ -and (Test-Path -LiteralPath $_ -PathType Leaf) } | Select-Object -First 1
+    }
+    if ($gitExe) {
+        foreach ($exampleRel in @("examples\hello", "examples\mathlib")) {
+            $exampleDir = Join-Path $destination $exampleRel
+            $exampleGit = Join-Path $exampleDir ".git"
+            if ((Test-Path -LiteralPath $exampleDir -PathType Container) -and -not (Test-Path -LiteralPath $exampleGit)) {
+                & $gitExe -c init.defaultBranch=main -C $exampleDir init | Out-Null
+                if ($LASTEXITCODE -eq 0) {
+                    & $gitExe -C $exampleDir add -A | Out-Null
+                    & $gitExe -C $exampleDir -c user.name="Portable Lean 4" -c user.email="portable-lean4@localhost" commit -m "Initial example" | Out-Null
+                }
+            }
+        }
+    }
     $launcherContent = @"
 @echo off
 cd /d "%~dp0"

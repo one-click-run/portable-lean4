@@ -18,9 +18,11 @@ $requiredFiles = @(
     "examples\hello\Main.lean",
     "examples\hello\lakefile.toml",
     "examples\hello\lean-toolchain",
+    "examples\hello\.gitignore",
     "examples\mathlib\Main.lean",
     "examples\mathlib\lakefile.toml",
     "examples\mathlib\lean-toolchain",
+    "examples\mathlib\.gitignore",
     "vscode-extensions\manifest.json"
 )
 foreach ($relativePath in $requiredFiles) {
@@ -83,6 +85,12 @@ foreach ($extension in $extensionManifest.extensions) {
 $vscodeLauncher = Get-Content -LiteralPath (Join-Path $repoRoot "Open-PortableLean4-VSCode.ps1") -Raw
 if ($vscodeLauncher -notmatch [regex]::Escape("--do-not-include-pack-dependencies")) {
     throw "The VS Code launcher must prevent bundled VSIX files from fetching Marketplace dependencies."
+}
+if ($vscodeLauncher.Contains(".code-workspace")) {
+    throw "The VS Code launcher must open the example folder directly rather than a .code-workspace file."
+}
+if (-not $vscodeLauncher.Contains('--new-window $workspaceFolder')) {
+    throw "The VS Code launcher must open the resolved example folder directly."
 }
 
 Write-Host "Repository validation passed." -ForegroundColor Green
